@@ -1,0 +1,43 @@
+name: Knowledge Agent CI
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backend:
+    uses: Ismweirdo/ci-cd-platform/.github/workflows/python-ci.yml@v1
+    with:
+      directory: backend
+      install: pip install -e ".[dev]"
+      command: ruff check . && pytest -m "not integration"
+  integration:
+    uses: Ismweirdo/ci-cd-platform/.github/workflows/python-ci.yml@v1
+    with:
+      directory: backend
+      install: pip install -e ".[dev]"
+      command: bash ../deploy/test-integration.sh
+  frontend:
+    uses: Ismweirdo/ci-cd-platform/.github/workflows/frontend-ci.yml@v1
+    with:
+      directory: frontend
+      command: |
+        npm run test --if-present
+        npm run build
+        cmp public/release.json dist/release.json
+        node -e "if (!/^marker-[0-9]+$/.test(require('./dist/release.json').release)) process.exit(1)"
+      artifact: frontend/dist/release.json
+      artifact-name: release-marker-${{ github.sha }}
+  images:
+    needs: [backend, integration, frontend]
+    permissions:
+      contents: read
+      packages: read
+    uses: Ismweirdo/ci-cd-platform/.github/workflows/docker-deploy.yml@v1
+    with:
+      url: https://www.laylight.asia
+      smoke: deploy/smoke.sh
+      publish: false
