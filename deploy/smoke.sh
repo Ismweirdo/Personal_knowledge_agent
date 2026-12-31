@@ -4,6 +4,7 @@ case "$1" in
   backend)
     bash -n deploy/receive.sh
     shellcheck deploy/*.sh
+    python3 deploy/test_live.py -v
     docker run --rm "$2" python -c 'import app.main'
     ;;
   frontend)

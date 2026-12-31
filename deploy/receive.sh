@@ -16,7 +16,6 @@ flock -n 9 || exit 75
 DOCKER_CONFIG=$(mktemp -d)
 export DOCKER_CONFIG
 compose=(docker compose -p deploy -f docker-compose.yml)
-site=https://www.laylight.asia
 armed=0
 activate() {
   docker tag "$1" deploy-backend:latest || return 1
@@ -27,8 +26,7 @@ activate() {
   [[ $(docker inspect -f '{{.Image}}' deploy-frontend-1) == "$2" ]] || return 1
 }
 healthy() {
-  curl -fsS --max-time 6 "$site/" -o /dev/null &&
-  curl -fsS --max-time 6 "$site/health/ready" | grep -Eq '"status":[[:space:]]*"ready"'
+  python3 "$state/check-live.py" "$@"
 }
 # Called by the EXIT trap below.
 # shellcheck disable=SC2329
@@ -37,7 +35,7 @@ finish() {
   trap - EXIT INT TERM HUP
   if (( armed )); then
     echo "Release failed, restoring previous images" >&2
-    if activate "$old_b" "$old_f" && curl -fsS --retry 5 --retry-all-errors --max-time 8 "$site/health/ready" -o /dev/null; then
+    if activate "$old_b" "$old_f" && healthy; then
       echo "Restored previous images" >&2
     else
       echo "URGENT: verify rollback manually" >&2
@@ -72,7 +70,7 @@ if [[ "$old_b:$old_f" != "$new_b:$new_f" ]]; then
   activate "$new_b" "$new_f"
 fi
 for _ in {1..8}; do
-  if healthy && [[ $(curl -fsS --max-time 6 "$site/revision.txt?$revision") == "$revision" ]]; then
+  if healthy --revision "$revision"; then
     printf '%s\n' "$revision" > "$state/current"
     armed=0
     echo "Verified $revision"
