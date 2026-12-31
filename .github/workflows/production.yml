@@ -1,103 +1,43 @@
-name: Test and deploy
+name: Knowledge Agent CI
 on:
   pull_request:
     branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   backend:
-    uses: ./.github/workflows/backend-ci.yml
+    uses: Ismweirdo/ci-cd-platform/.github/workflows/python-ci.yml@v1
+    with:
+      directory: backend
+      install: pip install -e ".[dev]"
+      command: ruff check . && pytest -m "not integration"
+  integration:
+    uses: Ismweirdo/ci-cd-platform/.github/workflows/python-ci.yml@v1
+    with:
+      directory: backend
+      install: pip install -e ".[dev]"
+      command: bash ../deploy/test-integration.sh
   frontend:
-    uses: ./.github/workflows/frontend-ci.yml
-
+    uses: Ismweirdo/ci-cd-platform/.github/workflows/frontend-ci.yml@v1
+    with:
+      directory: frontend
+      command: |
+        npm run test --if-present
+        npm run build
+        cmp public/release.json dist/release.json
+        node -e "if (!/^marker-[0-9]+$/.test(require('./dist/release.json').release)) process.exit(1)"
+      artifact: frontend/dist/release.json
+      artifact-name: release-marker-${{ github.sha }}
   images:
-    needs: [backend, frontend]
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      packages: write
-    outputs:
-      backend: ${{ steps.build.outputs.backend }}
-      frontend: ${{ steps.build.outputs.frontend }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - name: Validate deployment script
-        run: |
-          bash -n deploy/receive.sh
-          shellcheck deploy/receive.sh
-      - name: Build and smoke test images
-        id: build
-        env:
-          PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          repo=ghcr.io/ismweirdo/personal_knowledge_agent
-          for service in backend frontend; do
-            tag="$repo/$service:$GITHUB_SHA"
-            docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-              --build-arg "REVISION=$GITHUB_SHA" -t "$tag" "$service"
-            if [[ "$service" == backend ]]; then
-              docker run --rm "$tag" python -c 'import app.main'
-            else
-              test "$(docker run --rm "$tag" cat /usr/share/nginx/html/revision.txt)" = "$GITHUB_SHA"
-            fi
-          done
-          if [[ "$PUBLISH" == true ]]; then
-            printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-            for service in backend frontend; do
-              tag="$repo/$service:$GITHUB_SHA"
-              docker push "$tag"
-              ref=$(docker inspect --format '{{index .RepoDigests 0}}' "$tag")
-              [[ "$ref" == "$repo/$service@"* ]]
-              echo "$service=${ref##*@}" >> "$GITHUB_OUTPUT"
-            done
-          fi
-
-  production:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: images
-    environment:
-      name: production
-      url: https://www.laylight.asia
-    concurrency:
-      group: laylight-production
-      cancel-in-progress: false
+    needs: [backend, integration, frontend]
     permissions:
       contents: read
       packages: read
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - name: Deploy approved digests and check HTTPS
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
-          HOST_LINE: ${{ secrets.HOST_LINE }}
-          BACKEND: ${{ needs.images.outputs.backend }}
-          FRONTEND: ${{ needs.images.outputs.frontend }}
-        run: |
-          set -euo pipefail
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
-          umask 077
-          dir=$(mktemp -d)
-          trap 'rm -f "$dir/key" "$dir/hosts"; rmdir "$dir"' EXIT
-          printf '%s\n' "$DEPLOY_KEY" > "$dir/key"
-          printf '%s\n' "$HOST_LINE" > "$dir/hosts"
-          host=${HOST_LINE%% *}
-          printf '%s\n' "$GH_TOKEN" | ssh -T -i "$dir/key" -o IdentitiesOnly=yes \
-            -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
-            -o ServerAliveInterval=15 -o UserKnownHostsFile="$dir/hosts" "ubuntu@$host" \
-            "deploy $GITHUB_SHA $BACKEND $FRONTEND"
-          url=https://www.laylight.asia
-          test "$(curl -fsS --max-time 15 --retry 3 "$url/revision.txt?$GITHUB_SHA")" = "$GITHUB_SHA"
-          curl -fsS --max-time 15 --retry 3 "$url/health/ready" | jq -e '.status=="ready"'
-          echo "Deployed $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+    uses: Ismweirdo/ci-cd-platform/.github/workflows/docker-deploy.yml@v1
+    with:
+      url: https://www.laylight.asia
+      smoke: deploy/smoke.sh
+      publish: false
