@@ -1,0 +1,58 @@
+# CI only. Do not load the production env file, data volumes, or project directory.
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: knowledge_agent
+      POSTGRES_PASSWORD: ${CI_DB_PASSWORD:?}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "knowledge_agent"]
+      interval: 2s
+      timeout: 3s
+      retries: 25
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  backend:
+    image: ${BACKEND_IMAGE:?}
+    pull_policy: never
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+asyncpg://postgres:${CI_DB_PASSWORD:?}@postgres:5432/knowledge_agent
+      REDIS_HOST: redis
+      RATE_LIMIT_ENABLED: "true"
+      JWT_SECRET: ${CI_JWT:?}
+      ADMIN_USERNAME: rehearsal
+      ADMIN_PASSWORD: ${CI_ADMIN_PASSWORD:?}
+      BACKGROUND_WORKER_ENABLED: "false"
+      LLM_API_KEY: unused
+      LLM_BASE_URL: http://127.0.0.1:1
+      EMBEDDING_BASE_URL: http://127.0.0.1:1
+      EMBEDDING_MODEL: bge-m3
+      EMBEDDING_API_KEY: unused
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready', timeout=4)"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+  frontend:
+    image: ${FRONTEND_IMAGE:?}
+    pull_policy: never
+    depends_on:
+      backend:
+        condition: service_healthy
+  nginx:
+    image: nginx:1.27-alpine
+    depends_on: [frontend]
+    ports: ["127.0.0.1::80"]
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks: [default, edge]
+networks:
+  default:
+    internal: true
+  edge: {}

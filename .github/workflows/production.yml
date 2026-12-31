@@ -36,8 +36,10 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: Ismweirdo/ci-cd-platform/.github/workflows/docker-deploy.yml@v1
+    uses: Ismweirdo/ci-cd-platform/.github/workflows/docker-deploy.yml@v1.1.0
     with:
       url: https://www.laylight.asia
       smoke: deploy/smoke.sh
+      stack-test: deploy/rehearse.sh
+      ready-checks: database redis
       publish: false

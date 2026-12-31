@@ -28,7 +28,7 @@ activate() {
 }
 healthy() {
   curl -fsS --max-time 6 "$site/" -o /dev/null &&
-  curl -fsS --max-time 6 "$site/health/ready" | grep -Eq '"status":[[:space:]]*"ready"'
+  curl -fsS --max-time 6 "$site/health/ready" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(not (d.get("status") == "ready" and all(d.get("checks", {}).get(k) == "up" for k in ("database","redis"))))'
 }
 # Called by the EXIT trap below.
 # shellcheck disable=SC2329
