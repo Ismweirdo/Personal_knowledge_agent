@@ -30,6 +30,8 @@ healthy() {
   curl -fsS --max-time 6 "$site/" -o /dev/null &&
   curl -fsS --max-time 6 "$site/health/ready" | grep -Eq '"status":[[:space:]]*"ready"'
 }
+# Called by the EXIT trap below.
+# shellcheck disable=SC2329
 finish() {
   code=$?
   trap - EXIT INT TERM HUP
