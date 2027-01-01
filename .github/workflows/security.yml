@@ -1,0 +1,12 @@
+name: PR security
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  security:
+    uses: Ismweirdo/ci-cd-platform/.github/workflows/security.yml@b8a3653a0fb42176fdce2058df2bc1b9c4d85a34
+    with:
+      python-path: backend/app
+      npm-path: frontend
