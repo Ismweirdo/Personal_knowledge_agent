@@ -12,8 +12,10 @@ jobs:
     uses: Ismweirdo/ci-cd-platform/.github/workflows/python-ci.yml@v1
     with:
       directory: backend
-      install: pip install -e ".[dev]"
-      command: ruff check . && pytest -m "not integration"
+      install: pip install -e ".[dev]" pytest-cov
+      command: ruff check . && pytest -m "not integration" --cov=app --cov-branch --cov-report=term --cov-report=xml:coverage.xml
+      artifact: backend/coverage.xml
+      artifact-name: backend-coverage
   integration:
     uses: Ismweirdo/ci-cd-platform/.github/workflows/python-ci.yml@v1
     with:
