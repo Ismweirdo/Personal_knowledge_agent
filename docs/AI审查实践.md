@@ -1,6 +1,6 @@
 # 知识库 PR 人工复核指南
 
-[公共开发手册与 DeepSeek 配置](https://github.com/Ismweirdo/ci-cd-platform/blob/v1.2.0/docs/AI开发与审查手册.md) · [项目测试与生产演练](../deploy/README.md) · [PR 模板](../.github/pull_request_template.md)
+[公共开发手册与 DeepSeek 配置](https://github.com/Ismweirdo/ci-cd-platform/blob/4805e10/docs/AI开发与审查手册.md) · [项目测试与生产演练](../deploy/README.md) · [PR 模板](../.github/pull_request_template.md)
 
 ## 用一次知识库修改练习
 
